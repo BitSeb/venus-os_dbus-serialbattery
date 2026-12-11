@@ -734,9 +734,6 @@ class Jkbms_pb(Battery):
 
         capture_raw_data(ser.port, "rx", data)
 
-        # fix the problem, that unwanted data comes into the serial line because of sharing resources
-        if self._close_ser_after_read:
-            ser.close()
         # self healing part for serial communication
         if not data: # self healing 
             tx_timeout_max=0.100
@@ -757,9 +754,6 @@ class Jkbms_pb(Battery):
                 else:
                     logger.debug (f"[{addr_str}]: increase tx_timeout from {(tx_timeout*1000):.0f}ms to {(tx_timeout_new*1000):.0f}ms")
 
-            # fix stale fd or PySerial instance etc.
-            ser.close()
-            self._shared_ser=None
             return False
         return data
 
@@ -837,6 +831,19 @@ class Jkbms_pb(Battery):
             logger.debug(message)
 
         valide = self._validate_response(data, command)
+
+
+        # fix the problem, that unwanted data comes into the serial line 
+        # because of sharing resources, stale fd or PySerial instance etc.
+        if self._close_ser_after_read or valide == False:
+            try:
+                ser = self._get_ser()
+                ser.close()
+                self._shared_ser=None
+            except serial.SerialException as e:
+                logger.error(f"[{addr_str}] serial error: {e}")
+                return False
+
         return valide
 
     @staticmethod
